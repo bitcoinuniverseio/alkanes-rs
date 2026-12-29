@@ -8,6 +8,7 @@ pub mod index_runes_edicts;
 pub mod index_runes_mint;
 pub mod multi_block;
 pub mod post_audit_tag1;
+pub mod raw_rune_gate;
 #[cfg(test)]
 // pub mod multi_protocol;
 // `ord_runes_parity` validates protorune's rune-balance indexing against

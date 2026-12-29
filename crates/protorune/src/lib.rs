@@ -275,9 +275,8 @@ pub fn handle_transfer_runes_to_vout(
 /// Post-Halborn-audit consensus fork for protocol (protorune / alkanes tag-1)
 /// state. Every audit fix that changes protorune or alkanes balances is gated
 /// on this one height so the whole bundle activates together with DIESEL v3
-/// (`DIESEL_V3_BLOCK_HEIGHT` in the alkanes crate). Raw-Rune fixes are NOT
-/// gated on it: runes are not consumed in production, so they apply from
-/// genesis.
+/// (`DIESEL_V3_BLOCK_HEIGHT` in the alkanes crate). Raw-Rune fixes have their
+/// own gate, see [`RAW_RUNE_FIX_HEIGHT`].
 #[cfg(not(feature = "mainnet"))]
 pub const POST_AUDIT_FORK_HEIGHT: u64 = 0;
 #[cfg(feature = "mainnet")]
@@ -307,6 +306,46 @@ pub fn post_audit_fork_active(height: u64) -> bool {
         }
     }
     height >= POST_AUDIT_FORK_HEIGHT
+}
+
+/// Height from which the raw-rune (`RUNES` table, tag 0) fixes of upstream
+/// v3.0.0 apply: P2TR-only etch commitments, mint before etching with an atomic
+/// allowance, optional mint terms, cenotaph mints, and rune transfers without a
+/// runestone.
+///
+/// Universe deviation from upstream v3.0.0-rc.3, which applies them from the
+/// block at which a node is upgraded, whatever that is. Here they are gated on
+/// the same mainnet height as the rest of the fork, so that below it this
+/// binary writes exactly the state that v2.2.1-rc.4 wrote. That makes the
+/// result independent of the upgrade height and lets a replay be compared key
+/// by key with a store built by the previous version.
+#[cfg(not(feature = "mainnet"))]
+pub const RAW_RUNE_FIX_HEIGHT: u64 = 0;
+#[cfg(feature = "mainnet")]
+pub const RAW_RUNE_FIX_HEIGHT: u64 = POST_AUDIT_FORK_HEIGHT;
+
+#[cfg(any(test, feature = "test-utils"))]
+thread_local! {
+    static RAW_RUNE_FIX_HEIGHT_OVERRIDE: std::cell::Cell<Option<u64>> =
+        std::cell::Cell::new(None);
+}
+
+/// Test-only: pretend the raw-rune fixes activate at `height` (None restores
+/// `RAW_RUNE_FIX_HEIGHT`).
+#[cfg(any(test, feature = "test-utils"))]
+pub fn set_raw_rune_fix_height_override(height: Option<u64>) {
+    RAW_RUNE_FIX_HEIGHT_OVERRIDE.with(|c| c.set(height));
+}
+
+/// True at/after `RAW_RUNE_FIX_HEIGHT`.
+pub fn raw_rune_fixes_active(height: u64) -> bool {
+    #[cfg(any(test, feature = "test-utils"))]
+    {
+        if let Some(h) = RAW_RUNE_FIX_HEIGHT_OVERRIDE.with(|c| c.get()) {
+            return height >= h;
+        }
+    }
+    height >= RAW_RUNE_FIX_HEIGHT
 }
 
 const COMMIT_CONFIRMATIONS: u64 = 6;
@@ -356,7 +395,7 @@ pub fn validate_rune_etch(tx: &Transaction, commitment: Vec<u8>, height: u64) ->
 /// the `cfg(test)` `validate_rune_etch` shim accepts every etching.
 ///
 /// Like ord's rune_updater, a commitment only counts if the spent output is
-/// P2TR. This applies from genesis (raw-rune fixes are ungated).
+/// P2TR. This applies from `RAW_RUNE_FIX_HEIGHT`.
 pub fn check_rune_etch_commitment(
     tx: &Transaction,
     commitment: &[u8],
@@ -385,7 +424,7 @@ pub fn check_rune_etch_commitment(
             }
 
             let outpoint_bytes = consensus_encode(&input.previous_output)?;
-            if !spent_output_is_p2tr(&outpoint_bytes) {
+            if raw_rune_fixes_active(height) && !spent_output_is_p2tr(&outpoint_bytes) {
                 break;
             }
 
@@ -440,7 +479,8 @@ impl Protorune {
         // fails (e.g. malformed protostones) the rollback restores the cap
         // together with the output balances.
         let runes_active = runes_active(height);
-        if let Some(mint) = runestone.mint.filter(|_| runes_active) {
+        let raw_rune_fixes = raw_rune_fixes_active(height);
+        if let Some(mint) = runestone.mint.filter(|_| runes_active && raw_rune_fixes) {
             if !mint.to_string().is_empty() {
                 Self::index_mint(atomic, &mint.into(), height, &mut balance_sheet)?;
             }
@@ -472,6 +512,11 @@ impl Protorune {
         } else {
             false
         };
+        if let Some(mint) = runestone.mint.filter(|_| runes_active && !raw_rune_fixes) {
+            if !mint.to_string().is_empty() {
+                Self::index_mint_legacy(&mint.into(), height, &mut balance_sheet)?;
+            }
+        }
         // Resolve RuneId(0,0) to the etched rune id in edicts
         let resolved_edicts: Vec<ordinals::Edict> = runestone.edicts.iter().filter_map(|e| {
             if e.id == RuneId::default() {
@@ -633,6 +678,79 @@ impl Protorune {
         //     });
         // }
     }
+    /// `index_mint` as it was up to v2.2.1-rc.4, for heights below
+    /// `RAW_RUNE_FIX_HEIGHT`: the allowance is consumed outside the per-tx
+    /// pointer and a zero mint term reads as absent.
+    fn index_mint_legacy(
+        mint: &ProtoruneRuneId,
+        height: u64,
+        balance_sheet: &mut BalanceSheet<AtomicPointer>,
+    ) -> Result<()> {
+        let name = tables::RUNES
+            .RUNE_ID_TO_ETCHING
+            .select(&mint.clone().into())
+            .get();
+        let remaining: u128 = tables::RUNES.MINTS_REMAINING.select(&name).get_value();
+        let amount: u128 = tables::RUNES.AMOUNT.select(&name).get_value();
+
+        if remaining == 0 {
+            // 2 ways we can reach this statement:
+            //   - etching and mint are in the same runestone
+            //   - the rune has reached the cap of mints
+            return Ok(());
+        }
+        if remaining > 0 {
+            let height_start: u64 = tables::RUNES.HEIGHTSTART.select(&name).get_value();
+            let height_end: u64 = tables::RUNES.HEIGHTEND.select(&name).get_value();
+            let offset_start: u64 = tables::RUNES.OFFSETSTART.select(&name).get_value();
+            let offset_end: u64 = tables::RUNES.OFFSETEND.select(&name).get_value();
+            // the other mint terms are stored from the rune name, the etching height is
+            // stored by the rune id
+            let etching_height: u64 = tables::RUNES
+                .RUNE_ID_TO_HEIGHT
+                .select(&mint.to_owned().into())
+                .get_value();
+            // Compute effective start: max of absolute and relative, if both exist
+            let absolute_start = if height_start != 0 { Some(height_start) } else { None };
+            let relative_start = if offset_start != 0 { Some(offset_start + etching_height) } else { None };
+            let effective_start = match (absolute_start, relative_start) {
+                (Some(a), Some(r)) => Some(std::cmp::max(a, r)),
+                (Some(a), None) => Some(a),
+                (None, Some(r)) => Some(r),
+                (None, None) => None,
+            };
+
+            // Compute effective end: min of absolute and relative, if both exist
+            let absolute_end = if height_end != 0 { Some(height_end) } else { None };
+            let relative_end = if offset_end != 0 { Some(offset_end + etching_height) } else { None };
+            let effective_end = match (absolute_end, relative_end) {
+                (Some(a), Some(r)) => Some(std::cmp::min(a, r)),
+                (Some(a), None) => Some(a),
+                (None, Some(r)) => Some(r),
+                (None, None) => None,
+            };
+
+            if effective_start.map_or(true, |s| height >= s)
+                && effective_end.map_or(true, |e| height < e)
+            {
+                tables::RUNES
+                    .MINTS_REMAINING
+                    .select(&name)
+                    .set_value(remaining.sub(1));
+                balance_sheet.increase(
+                    &(ProtoruneRuneId {
+                        block: u128::from(mint.block),
+                        tx: u128::from(mint.tx),
+                    }),
+                    amount,
+                )?;
+            } else {
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
     /// Consumes one unit of `mint`'s allowance and credits the mint amount to
     /// `balance_sheet` if the mint is open. Every read and the allowance write
     /// go through `atomic` (the caller's per-tx pointer), so the allowance
@@ -911,7 +1029,10 @@ impl Protorune {
                     // still consumes one unit of the rune's cap, but the minted amount is burned,
                     // so it goes to a throwaway sheet that is never saved to an output.
                     // Before the rune activation height a cenotaph has no rune effect.
-                    if let Some(mint) = cenotaph.mint.filter(|_| runes_active(height)) {
+                    if let Some(mint) = cenotaph
+                        .mint
+                        .filter(|_| runes_active(height) && raw_rune_fixes_active(height))
+                    {
                         let mut atomic = AtomicPointer::default();
                         let mut burned = BalanceSheet::default();
                         match Self::index_mint(&mut atomic, &mint.into(), height, &mut burned) {
@@ -951,7 +1072,9 @@ impl Protorune {
                 None => {
                     // Raw-rune (RUNES table, tag 0) only; protocol-tag balances
                     // are not handled here.
-                    Self::transfer_runes_without_runestone(tx);
+                    if raw_rune_fixes_active(height) {
+                        Self::transfer_runes_without_runestone(tx);
+                    }
                 }
             }
             if !protocol_inputs_settled && post_audit_fork_active(height) {
