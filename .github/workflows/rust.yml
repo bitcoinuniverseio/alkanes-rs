@@ -50,6 +50,8 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
+          # Same release as rust-toolchain.toml, which every cargo call uses.
+          toolchain: 1.86.0
           targets: wasm32-unknown-unknown
       - name: Install test runner
         run: cargo install wasm-bindgen-cli --version 0.2.100 --locked
