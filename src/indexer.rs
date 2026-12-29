@@ -66,8 +66,8 @@ pub fn configure_network() {
 pub fn configure_network() {
     set_network(NetworkParams {
         bech32_prefix: String::from("bel"),
-        p2pkh_hash: 0x19,
-        p2sh_hash: 0x1e,
+        p2pkh_prefix: 0x19,
+        p2sh_prefix: 0x1e,
     });
 }
 
@@ -85,6 +85,7 @@ use std::sync::Arc;
 pub fn index_block(block: &Block, height: u32) -> Result<()> {
     configure_network();
     clear_diesel_mints_cache();
+    let _vm_cache_guard = crate::vm::instance::VmCacheGuard::new();
     let really_is_genesis = is_genesis(height.into());
     if really_is_genesis {
         genesis().unwrap();

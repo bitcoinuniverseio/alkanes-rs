@@ -28,6 +28,12 @@ pub mod diesel_gas_paths;
 #[cfg(test)]
 pub mod diesel_mainnet_smoke;
 #[cfg(test)]
+pub mod fork_972000;
+#[cfg(test)]
+pub mod testnet_genesis;
+#[cfg(test)]
+pub mod vm_cache;
+#[cfg(test)]
 pub mod diesel_shadow;
 #[cfg(test)]
 pub mod diesel_sidebyside;
@@ -37,6 +43,8 @@ pub mod edict_then_message;
 pub mod factory;
 #[cfg(test)]
 pub mod forge;
+#[cfg(test)]
+pub mod getalias;
 #[cfg(test)]
 pub mod fr_btc;
 #[cfg(test)]
@@ -49,6 +57,8 @@ pub mod genesis_upgrade;
 pub mod memory_security_tests;
 #[cfg(test)]
 pub mod merkle_distributor;
+#[cfg(test)]
+pub mod mint_gate;
 #[cfg(test)]
 pub mod networks;
 #[cfg(test)]
@@ -77,3 +87,7 @@ pub mod view_flag_leak_poc;
 pub mod view_dust_alloc_poc;
 #[cfg(test)]
 pub mod protoburn_divzero_poc;
+#[cfg(test)]
+pub mod declared_memory_poc;
+#[cfg(test)]
+pub mod factory_self_alias_poc;
