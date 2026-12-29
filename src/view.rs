@@ -55,11 +55,11 @@ pub fn parcels_from_protobuf(v: proto::alkanes::MultiSimulateRequest) -> Vec<Mes
 pub fn parcel_from_protobuf(v: proto::alkanes::MessageContextParcel) -> MessageContextParcel {
     let mut result = MessageContextParcel::default();
     result.height = v.height;
-    result.block = if v.block.len() > 0 {
+    result.block = std::sync::Arc::new(if v.block.len() > 0 {
         consensus_decode::<Block>(&mut Cursor::new(v.block)).unwrap()
     } else {
         default_block()
-    };
+    });
     result.transaction = if v.transaction.len() > 0 {
         consensus_decode::<Transaction>(&mut Cursor::new(v.transaction)).unwrap()
     } else {
@@ -105,7 +105,7 @@ fn default_block() -> Block {
 
 pub fn plain_parcel_from_cellpack(cellpack: Cellpack) -> MessageContextParcel {
     let mut result = MessageContextParcel::default();
-    result.block = default_block();
+    result.block = std::sync::Arc::new(default_block());
     result.transaction = default_transaction();
     result.calldata = cellpack.encipher();
     result
@@ -306,6 +306,45 @@ pub fn protorunes_by_address(
             response.outpoints = to_alkanes_outpoints(response.outpoints.clone());
         }
         Ok(response)
+    })
+}
+
+/// Cursor variant of `protorunes_by_outpoint`: one bounded page of the
+/// outpoint's balance sheet (see `protorune::view::protorunes_by_outpoint_cursor`).
+pub fn protorunes_by_outpoint_cursor(
+    input: &Vec<u8>,
+) -> Result<protorune_support::proto::protorune::OutpointCursorResponse> {
+    let request = protorune_support::proto::protorune::OutpointCursorRequest::decode(&**input)?;
+    view::protorunes_by_outpoint_cursor(input).map(|mut response| {
+        if into_u128(request.protocol.unwrap_or_else(|| {
+            <u128 as Into<protorune_support::proto::protorune::Uint128>>::into(1u128)
+        })) == AlkaneMessageContext::protocol_tag()
+        {
+            if let Some(outpoint) = response.outpoint.as_mut() {
+                outpoint.balances = Some(to_alkanes_balances(
+                    outpoint.balances.clone().unwrap_or_default(),
+                ));
+            }
+        }
+        response
+    })
+}
+
+/// Cursor variant of `protorunes_by_address`: one bounded page of everything
+/// the address holds (see `protorune::view::protorunes_by_address_cursor`).
+pub fn protorunes_by_address_cursor(
+    input: &Vec<u8>,
+) -> Result<protorune_support::proto::protorune::WalletCursorResponse> {
+    let request =
+        protorune_support::proto::protorune::ProtorunesWalletCursorRequest::decode(&**input)?;
+    view::protorunes_by_address_cursor(input).map(|mut response| {
+        if into_u128(request.protocol_tag.unwrap_or_else(|| {
+            <u128 as Into<protorune_support::proto::protorune::Uint128>>::into(1u128)
+        })) == AlkaneMessageContext::protocol_tag()
+        {
+            response.outpoints = to_alkanes_outpoints(response.outpoints.clone());
+        }
+        response
     })
 }
 
@@ -1233,12 +1272,30 @@ pub fn simulate_transaction_with_overrides(
     let probe_atomic = AtomicPointer::default();
     let mut combined: Vec<alkanes_support::parcel::AlkaneTransfer> = Vec::new();
     for input in &tx.input {
-        use protorune::balance_sheet::load_sheet;
-        let sheet = load_sheet(&mut probe_atomic.derive(
-            &table
-                .OUTPOINT_TO_RUNES
-                .select(&consensus_encode(&input.previous_output)?),
-        ));
+        use protorune::balance_sheet::{load_sheet_page, MAX_VIEW_SHEET_ENTRIES};
+        // Bounded (Halborn: "Unbounded Protorune Views..."; port of #304's
+        // simulate hunk onto #314's paging API): `load_sheet` trusts the stored
+        // `/runes` length and walks it unbounded inside a view call. A sheet
+        // larger than the view cap is refused rather than silently truncated,
+        // since a partial input sheet would simulate a different transaction.
+        let page = load_sheet_page(
+            &probe_atomic.derive(
+                &table
+                    .OUTPOINT_TO_RUNES
+                    .select(&consensus_encode(&input.previous_output)?),
+            ),
+            0,
+            MAX_VIEW_SHEET_ENTRIES,
+        );
+        if page.total_entries > MAX_VIEW_SHEET_ENTRIES {
+            return Err(anyhow!(
+                "input {} balance sheet has {} entries, exceeds view cap {}",
+                input.previous_output,
+                page.total_entries,
+                MAX_VIEW_SHEET_ENTRIES
+            ));
+        }
+        let sheet = page.sheet;
         for (rune_id, balance) in sheet.balances().iter() {
             if *balance == 0 {
                 continue;
@@ -1736,6 +1793,44 @@ pub fn getbytecode(input: &Vec<u8>, height: u32) -> Result<Vec<u8>> {
     } else {
         Err(anyhow!("No bytecode found for the given AlkaneId"))
     }
+}
+
+/// The factory alias stored for `id`, if any.
+///
+/// A clone (`[5, n]` / `[6, n]` cellpack target, top level or via extcall;
+/// see `vm::utils::run_special_cellpacks`) is written as the 32-byte encoded
+/// `AlkaneId` of its factory at `/alkanes/<id>`, and `get_alkane_binary`
+/// follows it. This returns that one stored hop, using the same rules as
+/// binary resolution: a precompiled built-in at `height` never resolves
+/// through storage, and only a 32-byte payload is an alias. A chain of
+/// aliases is not followed; call again on the result to walk it.
+///
+/// Read-only: no writes, and nothing on the indexing path calls it.
+pub fn stored_alias(id: &AlkaneId, height: u32) -> Result<Option<AlkaneId>> {
+    if crate::network::precompiled_alkane_wasm_for_height(id, height).is_some() {
+        return Ok(None);
+    }
+    let payload = IndexPointer::from_keyword("/alkanes/")
+        .select(&id.clone().into())
+        .get();
+    if payload.len() != 32 {
+        return Ok(None);
+    }
+    Ok(Some(payload.as_ref().clone().try_into()?))
+}
+
+/// `getalias` view: `AlkaneAliasRequest { id }` -> `AlkaneAliasResponse`,
+/// with `alias` unset (zero bytes) when `id` has no stored alias.
+pub fn getalias(input: &Vec<u8>, height: u32) -> Result<Vec<u8>> {
+    let request = alkanes_support::proto::alkanes::AlkaneAliasRequest::decode(&**input)?;
+    let id: AlkaneId = request
+        .id
+        .ok_or_else(|| anyhow!("getalias: request has no id"))?
+        .into();
+    let response = alkanes_support::proto::alkanes::AlkaneAliasResponse {
+        alias: stored_alias(&id, height)?.map(Into::into),
+    };
+    Ok(response.encode_to_vec())
 }
 
 pub fn getblock(input: &Vec<u8>) -> Result<Vec<u8>> {

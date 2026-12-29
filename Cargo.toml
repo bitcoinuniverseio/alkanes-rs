@@ -41,6 +41,7 @@ members = [
     "crates/alkanes-runtime",
     "crates/alkanes-std-auth-token",
     "crates/alkanes-std-beacon-proxy",
+    "crates/alkanes-std-diesel-v3",
     "crates/alkanes-std-factory-support",
     "crates/alkanes-std-genesis-alkane",
     "crates/alkanes-std-genesis-alkane-upgraded",
@@ -53,6 +54,7 @@ members = [
     "crates/alkanes-std-recycle",
     "crates/alkanes-std-test",
     "crates/alkanes-std-test-2",
+    "crates/alkanes-std-test-mint-gate",
     "crates/alkanes-std-upgradeable",
     "crates/alkanes-std-upgradeable-beacon",
     "crates/alkanes-support",
@@ -74,7 +76,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.2.1-rc.4"
+version = "3.0.0-rc.3"
 edition = "2021"
 description = "ALKANES metaprotocol indexer"
 license = "MIT"
@@ -93,7 +95,6 @@ alkanes-support = { path = "./crates/alkanes-support" }
 alkanes-runtime = { path = "./crates/alkanes-runtime" }
 alkanes-macros = { path = "./crates/alkanes-macros" }
 alkanes-std-factory-support = { path = "./crates/alkanes-std-factory-support" }
-ruint = "1.12.3"
 wasm-bindgen = "=0.2.100"
 byteorder = "1.5"
 wasm-bindgen-test = "=0.3.50"
@@ -104,7 +105,7 @@ hex = "0.4.3"
 prost = "0.12.6"
 prost-types = "0.12.6"
 prost-build = "0.12.6"
-bytes = "1.6.1"
+bytes = "1.11.1"
 wasm-bindgen-futures = "=0.4.50"
 web-sys = { version = "0.3.72", features = ["Response", "Window"] }
 js-sys = "0.3.72"
@@ -189,6 +190,7 @@ proxy = []
 owned_token = []
 auth_token = []
 genesis_alkane = []
+diesel_v3 = []
 regtest = []
 genesis_protorune = []
 amm_pool = ["auth_token"]
@@ -234,7 +236,6 @@ ordinals = { workspace = true }
 protorune = { workspace = true }
 protorune-support = { workspace = true }
 alkanes-support = { workspace = true }
-ruint = { workspace = true }
 wasm-bindgen = { workspace = true }
 byteorder = { workspace = true }
 wasm-bindgen-test = { workspace = true }
@@ -265,6 +266,7 @@ alkanes = { path = ".", features = [
 ] }
 metashrew-core = { git = "https://github.com/bitcoinuniverseio/metashrew", rev = "0828fe33f35304cc67004090171d2ffe73566743", features = ["test-utils"] }
 protorune = { path = "crates/protorune", features = ["test-utils"] }
+wat = { workspace = true }
 
 [build-dependencies]
 anyhow = { workspace = true }
