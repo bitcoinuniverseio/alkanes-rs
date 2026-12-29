@@ -420,7 +420,7 @@ impl GenesisAlkane {
     /// the pre-mint supply: the final mint is clamped to the remaining
     /// headroom so total supply lands exactly on `max_supply` and can never
     /// exceed it (nor overflow u128 on the u128::MAX regtest cap). A mint with
-    /// zero headroom (supply at — or, for pre-existing state, above — the cap)
+    /// zero headroom (supply at (or, for pre-existing state, above) the cap)
     /// is rejected, which reverts every tentative write of the call (seen
     /// markers, tx-hash marker, fee accrual).
     fn commit_capped_mint(&self, value: u128) -> Result<u128> {
@@ -587,7 +587,7 @@ impl GenesisAlkane {
                     // gate returning more DIESEL than was minted (it can only
                     // do so out of DIESEL it already held) is a broken or
                     // hostile gate: error out so the WHOLE call reverts
-                    // atomically. Falling back to fees here would not work —
+                    // atomically. Falling back to fees here would not work,
                     // the gate's call already succeeded, so its state and the
                     // excess transfer are committed in this frame.
                     let mut returned: u128 = 0;

@@ -244,7 +244,7 @@ pub mod genesis {
     pub const GENESIS_OUTPOINT_BLOCK_HEIGHT: u64 = 0;
     pub const GENESIS_UPGRADE_BLOCK_HEIGHT: u32 = 0;
     pub const GENESIS_UPGRADE_EOA_BLOCK_HEIGHT: u32 = 0;
-    /// DIESEL v3 fork: activates `alkanes-std-diesel-v3` at `2:0` — the
+    /// DIESEL v3 fork: activates `alkanes-std-diesel-v3` at `2:0`, the
     /// governance-set mint gate, and the new default where an ungated mint
     /// accrues to the contract's claimable fees for the DSIGIL owner instead of
     /// paying the caller.
@@ -271,7 +271,7 @@ pub mod genesis {
 }
 
 /// testnet4 (`--features testnet`): the latest consensus rules from block 0.
-/// Unlike regtest, nothing is held back for the test-suite — DIESEL v3 (and
+/// Unlike regtest, nothing is held back for the test-suite, DIESEL v3 (and
 /// with it the 4:1001 mint gate and cFIRE-SIGIL 4:866 governance) is live at
 /// genesis, as are every protorune/fuel/frBTC fork (all 0 off mainnet).
 /// Pre-v3 `2:0` binaries are never executed: `genesis_alkane_wasm_for_height`
@@ -299,11 +299,11 @@ pub mod genesis {
     pub const GENESIS_UPGRADE_BLOCK_HEIGHT: u32 = 908_888;
 
     pub const GENESIS_UPGRADE_EOA_BLOCK_HEIGHT: u32 = 917_888;
-    /// DIESEL v3 mainnet fork: activates `alkanes-std-diesel-v3` at `2:0` — the
+    /// DIESEL v3 mainnet fork: activates `alkanes-std-diesel-v3` at `2:0`, the
     /// governance-set mint gate (opcode 80 / audit view 102), and the new
     /// default where an ungated mint accrues to the contract's claimable fees
     /// for the DSIGIL owner (opcode 78, `only_owner`) instead of paying the
-    /// caller. Future block — coordinated hard fork; all indexers MUST ship this
+    /// caller. Future block, coordinated hard fork; all indexers MUST ship this
     /// activation before this height or they diverge at 2:0.
     pub const DIESEL_V3_BLOCK_HEIGHT: u32 = 972_000;
     /// v2.2.0 mainnet fork: slim fr_btc.wasm + extcall revert containment.

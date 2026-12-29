@@ -5,7 +5,7 @@
 //!   - the DEFAULT gate (`DEFAULT_MINT_GATE` = 4:1001, SUBMINER-GATE on
 //!     mainnet) is live at activation with no governance tx;
 //!   - EVERY mint, bare `[77]` included, routes through the gate; DIESEL calls
-//!     the gate with the FIXED opcode 1 — the minter's trailing calldata cannot
+//!     the gate with the FIXED opcode 1, the minter's trailing calldata cannot
 //!     select a different gate entry point;
 //!   - `set_mint_gate` (opcode 80) is gated on the cFIRE-SIGIL (4:866), not on
 //!     DIESEL's own DSIGIL auth token; clearing to `0:0` persists as "no gate"

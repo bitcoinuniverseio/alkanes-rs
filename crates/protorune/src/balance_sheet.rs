@@ -231,7 +231,7 @@ pub const MAX_VIEW_SHEET_ENTRIES: u32 = 1000;
 /// One page of a stored balance sheet, read by `load_sheet_page`.
 pub struct SheetPage<T: KeyValuePointer + Clone> {
     pub sheet: BalanceSheet<T>,
-    /// Stored `/runes` length — the size of the whole sheet.
+    /// Stored `/runes` length, the size of the whole sheet.
     pub total_entries: u32,
     /// Offset of the next page, or 0 when this page reaches the end.
     pub next_offset: u32,

@@ -351,7 +351,7 @@ message SimulateBlockResponse {
 }
 
 // ---------------------------------------------------------------------------
-// getalias — read-only view of the factory alias stored at /alkanes/<id>.
+// getalias, read-only view of the factory alias stored at /alkanes/<id>.
 //
 // A clone created with a [5, n] or [6, n] cellpack target (at the top level
 // of a protostone or inside an extcall) stores no code of its own: the

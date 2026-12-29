@@ -12,7 +12,7 @@ use std::io::prelude::*;
 /// The cap defeats a gzip-bomb DoS where the attacker submits a tiny
 /// compressed witness payload (e.g. 1 KB of all-zero bytes deflates to <100 B)
 /// that, prior to this cap, would `read_to_end` into the indexer's heap until
-/// OOM-kill — wedging the entire metashrew pool because every restart attempts
+/// OOM-kill, wedging the entire metashrew pool because every restart attempts
 /// to re-process the offending block. Observed in the wild at mainnet
 /// h=953281+953282 (66 CREATE cellpacks across two blocks, pool stuck at tip
 /// 953280, ~3 days of downtime).

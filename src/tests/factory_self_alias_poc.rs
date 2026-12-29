@@ -4,13 +4,13 @@
 //! A public protocol-tag-1 Cellpack targeting factory `5:N`, where `N` is the
 //! current public sequence, allocates `2:N` and stores the alias `2:N -> 2:N`.
 //! Alias resolution used to recurse with no cycle or depth check, exhausting
-//! the native/wasm call stack before the message could return an error — a
+//! the native/wasm call stack before the message could return an error, a
 //! single unprivileged tx could halt block indexing.
 //!
 //! The fix resolves alias chains iteratively with cycle detection and a depth
 //! cap, so the self-alias becomes an ordinary message failure that the block's
 //! atomic checkpoint rolls back. `index_block` must therefore complete; the
-//! staged sequence increment and alias write must be reverted — exactly the
+//! staged sequence increment and alias write must be reverted, exactly the
 //! behavior of the missing-future-factory control.
 
 use crate::indexer::index_block;

@@ -6,7 +6,7 @@
 //! guest memory up to 512 pages. A module declaring a memory *maximum* below
 //! 512 pages makes that growth fail with `OutOfBoundsGrowth`. Before the fix
 //! the result was `.expect("Failed to grow memory")`, so the unhandled panic
-//! aborted `index_block` — a single cheap, unprivileged tx could halt indexing.
+//! aborted `index_block`, a single cheap, unprivileged tx could halt indexing.
 //!
 //! The fix propagates the growth failure as an `anyhow::Error`, which the
 //! message checkpoint turns into an ordinary per-message revert. `index_block`
@@ -47,8 +47,8 @@ fn deploy_block(memory_decl: &str) -> bitcoin::Block {
     block
 }
 
-/// The regression: a module declaring `(memory 1 1)` — maximum 1 page, far
-/// below the required 512 — must NOT panic the indexer. `index_block` returns
+/// The regression: a module declaring `(memory 1 1)`, maximum 1 page, far
+/// below the required 512, must NOT panic the indexer. `index_block` returns
 /// `Ok`; the deployment simply reverts.
 #[wasm_bindgen_test]
 fn test_declared_memory_below_512_does_not_halt_indexer() -> Result<()> {
